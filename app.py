@@ -171,6 +171,25 @@ def register():
         ),
         201,
     )
+@app.post("/login")
+def login():
+    data = request.get_json(silent=True) or {}
+    email = (data.get("email") or "").strip().lower()
+    password = data.get("password")
+
+    if not email or not isinstance(password, str) or not password:
+        return jsonify({"error": "invalid email or password"}), 401
+
+    db = get_db()
+    row = db.execute(
+        "SELECT id, email, password_hash FROM users WHERE email = ?",
+        (email,),
+    ).fetchone()
+
+    if row is None or not verify_password(row["password_hash"], password):
+        return jsonify({"error": "invalid email or password"}), 401
+
+    return jsonify({"id": row["id"], "email": row["email"]}), 200
 def _demo_password_hashing():
     sample_password = "MyTestPass!"
     test_hash = hash_password(sample_password)
