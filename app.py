@@ -8,7 +8,12 @@ That is the point: you will add both, lesson by lesson, in Units 2 and 3.
 import sqlite3
 
 from flask import Flask, g, jsonify, request
+from werkzeug.security import generate_password_hash, check_password_hash
+def hash_password(plain_password: str) -> str:
+    return generate_password_hash(plain_password)
 
+def verify_password(stored_hash: str, candidate_password: str) -> bool:
+    return check_password_hash(stored_hash, candidate_password)
 DATABASE = "recipes.db"
 
 app = Flask(__name__)
@@ -126,7 +131,52 @@ def delete_recipe(recipe_id):
     if cur.rowcount == 0:
         return jsonify({"error": "recipe not found"}), 404
     return "", 204
+@app.post("/register")
+def register():
+    data = request.get_json(silent=True)
 
+    # 1. Basic validation
+    if not data:
+        return jsonify({"error": "a JSON body is required"}), 400
+
+    email = (data.get("email") or "").strip()
+    password = data.get("password")
+
+    if not email or not password:
+        return jsonify({"error": "email and password are required"}), 400
+
+    # 2. Hash the password
+    password_hash = hash_password(password)
+
+    # 3. Insert user with parameterized SQL
+    db = get_db()
+    try:
+        cur = db.execute(
+            "INSERT INTO users (email, password_hash) VALUES (?, ?)",
+            (email, password_hash),
+        )
+        db.commit()
+    except sqlite3.IntegrityError:
+        # Email already exists
+        return jsonify({"error": "an account with that email already exists"}), 409
+
+    # 4. Respond with 201 Created (but don't return password or hash)
+    return (
+        jsonify(
+            {
+                "id": cur.lastrowid,
+                "email": email,
+                "created_at": "just now",  # placeholder, DB has the real timestamp
+            }
+        ),
+        201,
+    )
+def _demo_password_hashing():
+    sample_password = "MyTestPass!"
+    test_hash = hash_password(sample_password)
+    print("DEMO hash:", test_hash)
+    print("Right password?", verify_password(test_hash, "MyTestPass!"))
+    print("Wrong password?", verify_password(test_hash, "nope"))
 
 if __name__ == "__main__":
     app.run(debug=True)
